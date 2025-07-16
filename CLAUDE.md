@@ -378,6 +378,45 @@ ADMIN_EMAIL=admin@yourdomain.com
 
 ## Common Patterns
 
+### Data Consistency Best Practices
+```typescript
+// ❌ Avoid: Manually maintained counts that can become inconsistent
+{chapter.noteCount} notes
+
+// ✅ Prefer: Real-time calculated values from actual data
+{chapter.notes.length} notes
+
+// Smart sorting for mixed content states
+const getSortDate = (item: DataItem) => {
+  if (item.hasContent) {
+    return mostRecentActivityDate; // Sort by activity
+  } else {
+    return item.createdDate; // Sort by creation for empty items
+  }
+};
+```
+
+### Form Validation Patterns
+```typescript
+// Real-time validation with progressive enhancement
+const isFormValid = title.trim() !== '' && photos.length > 0;
+
+// Dynamic button states with clear feedback
+<button 
+  disabled={!isFormValid || isSubmitting}
+  className={isFormValid ? 'enabled-styles' : 'disabled-styles'}
+>
+  {isSubmitting ? 'Saving...' : 'Save'}
+</button>
+
+// Clear error messaging
+{errorMessage && (
+  <div className="error-container">
+    <p className="error-text">{errorMessage}</p>
+  </div>
+)}
+```
+
 ### Global State Management with React Context
 ```typescript
 // Example: /src/lib/useNotebooks.tsx

@@ -2,20 +2,40 @@
 
 import { createContext, useContext, useState, ReactNode } from 'react';
 
-interface Notebook {
+interface Note {
+  id: string;
+  title: string;
+  preview: string;
+  dateCreated: string;
+  chapterId: string;
+}
+
+interface Chapter {
+  id: string;
+  title: string;
+  notebookId: string;
+  noteCount: number;
+  notes: Note[];
+}
+
+export interface Notebook {
   id: string;
   title: string;
   dateStarted: string;
-  noteCount: number;
-  lastUpdated: string;
   chapterName?: string;
+  chapters: Chapter[];
 }
 
 interface NotebooksContextType {
   notebooks: Notebook[];
-  addNotebook: (notebook: Omit<Notebook, 'id' | 'noteCount' | 'lastUpdated'>) => void;
+  addNotebook: (notebook: Omit<Notebook, 'id' | 'chapters'>) => void;
   updateNotebook: (id: string, updates: Partial<Notebook>) => void;
   deleteNotebook: (id: string) => void;
+  getNotebook: (id: string) => Notebook | undefined;
+  addChapter: (notebookId: string, chapter: Omit<Chapter, 'id' | 'notebookId' | 'noteCount' | 'notes'>) => void;
+  addNote: (notebookId: string, chapterId: string | null, note: Omit<Note, 'id' | 'dateCreated' | 'chapterId'>) => void;
+  getNoteCount: (notebook: Notebook) => number;
+  getLastUpdated: (notebook: Notebook) => string;
 }
 
 const NotebooksContext = createContext<NotebooksContextType>({
@@ -23,6 +43,11 @@ const NotebooksContext = createContext<NotebooksContextType>({
   addNotebook: () => {},
   updateNotebook: () => {},
   deleteNotebook: () => {},
+  getNotebook: () => undefined,
+  addChapter: () => {},
+  addNote: () => {},
+  getNoteCount: () => 0,
+  getLastUpdated: () => '',
 });
 
 // Sample initial data to match the dashboard design
@@ -31,48 +56,123 @@ const initialNotebooks: Notebook[] = [
     id: '1',
     title: 'Biology 101',
     dateStarted: '2024-01-15',
-    noteCount: 12,
-    lastUpdated: '2 hours ago',
+    chapters: [
+      {
+        id: 'ch1-1',
+        title: 'Chapter 1: Cell Structure',
+        notebookId: '1',
+        noteCount: 5,
+        notes: [
+          {
+            id: 'note1-1',
+            title: 'Cell Membrane Notes',
+            preview: 'Understanding cell membrane structure and function...',
+            dateCreated: 'Jan 15, 2025',
+            chapterId: 'ch1-1'
+          },
+          {
+            id: 'note1-2',
+            title: 'Organelles Study',
+            preview: 'Key organelles and their roles in cellular processes...',
+            dateCreated: 'Jan 14, 2025',
+            chapterId: 'ch1-1'
+          }
+        ]
+      },
+      {
+        id: 'ch1-2',
+        title: 'Chapter 2: Genetics',
+        notebookId: '1',
+        noteCount: 7,
+        notes: []
+      }
+    ]
   },
   {
     id: '2',
     title: 'Chemistry Lab',
     dateStarted: '2024-01-20',
-    noteCount: 8,
-    lastUpdated: 'yesterday',
+    chapters: []
   },
   {
     id: '3',
     title: 'History 205',
     dateStarted: '2024-01-10',
-    noteCount: 15,
-    lastUpdated: '3 days ago',
+    chapters: []
   },
   {
     id: '4',
     title: 'Math 300',
     dateStarted: '2024-01-05',
-    noteCount: 22,
-    lastUpdated: '1 week ago',
+    chapters: []
   },
   {
     id: '5',
     title: 'Physics Lab',
     dateStarted: '2024-01-01',
-    noteCount: 6,
-    lastUpdated: '2 weeks ago',
+    chapters: [
+      {
+        id: 'ch5-1',
+        title: 'Chapter 1: Motion',
+        notebookId: '5',
+        noteCount: 5,
+        notes: [
+          {
+            id: 'note5-1',
+            title: 'Velocity Notes',
+            preview: 'Understanding velocity and its applications in physics...',
+            dateCreated: 'Jan 15, 2025',
+            chapterId: 'ch5-1'
+          },
+          {
+            id: 'note5-2',
+            title: 'Acceleration Study',
+            preview: 'Key concepts about acceleration and motion graphs...',
+            dateCreated: 'Jan 14, 2025',
+            chapterId: 'ch5-1'
+          },
+          {
+            id: 'note5-3',
+            title: 'Displacement Review',
+            preview: 'Practice problems and displacement calculations...',
+            dateCreated: 'Jan 13, 2025',
+            chapterId: 'ch5-1'
+          }
+        ]
+      },
+      {
+        id: 'ch5-2',
+        title: 'Chapter 2: Forces',
+        notebookId: '5',
+        noteCount: 3,
+        notes: []
+      },
+      {
+        id: 'ch5-3',
+        title: 'Chapter 3: Energy',
+        notebookId: '5',
+        noteCount: 7,
+        notes: []
+      },
+      {
+        id: 'ch5-4',
+        title: 'Chapter 4: Waves',
+        notebookId: '5',
+        noteCount: 2,
+        notes: []
+      }
+    ]
   },
 ];
 
 export function NotebooksProvider({ children }: { children: ReactNode }) {
   const [notebooks, setNotebooks] = useState<Notebook[]>(initialNotebooks);
 
-  const addNotebook = (notebookData: Omit<Notebook, 'id' | 'noteCount' | 'lastUpdated'>) => {
+  const addNotebook = (notebookData: Omit<Notebook, 'id' | 'chapters'>) => {
     const newNotebook: Notebook = {
       ...notebookData,
       id: Date.now().toString(), // Simple ID generation
-      noteCount: 0,
-      lastUpdated: 'just now',
+      chapters: [],
     };
     
     // Add to the beginning of the list so it appears at the top
@@ -89,8 +189,117 @@ export function NotebooksProvider({ children }: { children: ReactNode }) {
     setNotebooks(prev => prev.filter(notebook => notebook.id !== id));
   };
 
+  const getNotebook = (id: string) => {
+    return notebooks.find(notebook => notebook.id === id);
+  };
+
+  const addChapter = (notebookId: string, chapterData: Omit<Chapter, 'id' | 'notebookId' | 'noteCount' | 'notes'>) => {
+    const newChapter: Chapter = {
+      ...chapterData,
+      id: `ch${Date.now()}`, // Simple ID generation
+      notebookId,
+      noteCount: 0,
+      notes: [],
+    };
+
+    setNotebooks(prev => prev.map(notebook => 
+      notebook.id === notebookId 
+        ? { ...notebook, chapters: [...notebook.chapters, newChapter] }
+        : notebook
+    ));
+  };
+
+  const addNote = (notebookId: string, chapterId: string | null, noteData: Omit<Note, 'id' | 'dateCreated' | 'chapterId'>) => {
+    const newNote: Note = {
+      ...noteData,
+      id: `note${Date.now()}`, // Simple ID generation
+      dateCreated: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }),
+      chapterId: chapterId || '',
+    };
+
+    setNotebooks(prev => prev.map(notebook => {
+      if (notebook.id !== notebookId) return notebook;
+
+      if (!chapterId) {
+        // If no chapter selected, add to first chapter or create a default one
+        if (notebook.chapters.length === 0) {
+          const defaultChapter: Chapter = {
+            id: `ch${Date.now()}`,
+            title: 'General Notes',
+            notebookId,
+            noteCount: 0, // Will use notes.length for display
+            notes: [{ ...newNote, chapterId: `ch${Date.now()}` }],
+          };
+          return { ...notebook, chapters: [defaultChapter] };
+        } else {
+          const firstChapter = notebook.chapters[0];
+          const updatedChapter = {
+            ...firstChapter,
+            notes: [...firstChapter.notes, { ...newNote, chapterId: firstChapter.id }],
+            // Remove manual noteCount update - using notes.length instead
+          };
+          return {
+            ...notebook,
+            chapters: [updatedChapter, ...notebook.chapters.slice(1)],
+          };
+        }
+      } else {
+        // Add to specific chapter
+        return {
+          ...notebook,
+          chapters: notebook.chapters.map(chapter =>
+            chapter.id === chapterId
+              ? {
+                  ...chapter,
+                  notes: [...chapter.notes, newNote],
+                  // Remove manual noteCount update - using notes.length instead
+                }
+              : chapter
+          ),
+        };
+      }
+    }));
+  };
+
+  const getNoteCount = (notebook: Notebook) => {
+    return notebook.chapters.reduce((total, chapter) => total + chapter.notes.length, 0);
+  };
+
+  const getLastUpdated = (notebook: Notebook) => {
+    if (notebook.chapters.length === 0) {
+      return 'No notes yet';
+    }
+
+    // Find the most recent note date across all chapters
+    let mostRecentDate = '';
+    for (const chapter of notebook.chapters) {
+      for (const note of chapter.notes) {
+        if (!mostRecentDate || new Date(note.dateCreated) > new Date(mostRecentDate)) {
+          mostRecentDate = note.dateCreated;
+        }
+      }
+    }
+
+    if (!mostRecentDate) {
+      return 'No notes yet';
+    }
+
+    // Convert to relative time display
+    const noteDate = new Date(mostRecentDate);
+    const now = new Date();
+    const diffInMs = now.getTime() - noteDate.getTime();
+    const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24));
+
+    if (diffInDays === 0) return 'Today';
+    if (diffInDays === 1) return 'Yesterday';
+    if (diffInDays < 7) return `${diffInDays} days ago`;
+    if (diffInDays < 14) return '1 week ago';
+    if (diffInDays < 30) return `${Math.floor(diffInDays / 7)} weeks ago`;
+    return mostRecentDate;
+  };
+
   return (
-    <NotebooksContext.Provider value={{ notebooks, addNotebook, updateNotebook, deleteNotebook }}>
+    <NotebooksContext.Provider value={{ notebooks, addNotebook, updateNotebook, deleteNotebook, getNotebook, addChapter, addNote, getNoteCount, getLastUpdated }}>
       {children}
     </NotebooksContext.Provider>
   );

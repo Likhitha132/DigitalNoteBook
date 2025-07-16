@@ -3,12 +3,47 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/useAuth';
-import { useNotebooks } from '@/lib/useNotebooks';
+import { useNotebooks, type Notebook } from '@/lib/useNotebooks';
 
 export default function DashboardPage() {
   const { user, loading, logout } = useAuth();
-  const { notebooks } = useNotebooks();
+  const { notebooks, getNoteCount, getLastUpdated } = useNotebooks();
   const router = useRouter();
+
+  const formatCreatedDate = (dateString: string) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'short', 
+      day: 'numeric' 
+    });
+  };
+
+  const getSortDate = (notebook: Notebook) => {
+    const noteCount = getNoteCount(notebook);
+    if (noteCount > 0) {
+      // For notebooks with content, find the most recent note date
+      let mostRecentDate = '';
+      for (const chapter of notebook.chapters) {
+        for (const note of chapter.notes) {
+          if (!mostRecentDate || new Date(note.dateCreated) > new Date(mostRecentDate)) {
+            mostRecentDate = note.dateCreated;
+          }
+        }
+      }
+      return mostRecentDate ? new Date(mostRecentDate) : new Date(notebook.dateStarted);
+    } else {
+      // For empty notebooks, use created date
+      return new Date(notebook.dateStarted);
+    }
+  };
+
+  // Sort notebooks by most recently updated first
+  const sortedNotebooks = [...notebooks].sort((a, b) => {
+    const dateA = getSortDate(a);
+    const dateB = getSortDate(b);
+    return dateB.getTime() - dateA.getTime(); // Newest first
+  });
 
   useEffect(() => {
     if (!loading && !user) {
@@ -37,17 +72,30 @@ export default function DashboardPage() {
       {/* Main Content */}
       <main className="px-4 py-6">
         {/* Notebook List */}
-        {notebooks.length > 0 ? (
+        {sortedNotebooks.length > 0 ? (
           <div className="space-y-3">
-            {notebooks.map((notebook) => (
-              <div key={notebook.id} className="bg-white border border-neutral-200 rounded-lg p-4 shadow-sm active:bg-neutral-50 transition-colors">
+            {sortedNotebooks.map((notebook) => (
+              <div 
+                key={notebook.id} 
+                onClick={() => router.push(`/notebooks/${notebook.id}`)}
+                className="bg-white border border-neutral-200 rounded-lg p-4 shadow-sm active:bg-neutral-50 transition-colors cursor-pointer"
+              >
                 <div className="flex items-center space-x-3">
                   <div className="w-10 h-10 bg-neutral-600 rounded-md flex items-center justify-center">
                     <i className="fa-solid fa-book text-white text-sm"></i>
                   </div>
                   <div className="flex-1">
                     <h3 className="text-neutral-900">{notebook.title}</h3>
-                    <p className="text-sm text-neutral-500">{notebook.noteCount} notes • Updated {notebook.lastUpdated}</p>
+                    <p className="text-sm text-neutral-500">
+                      {(() => {
+                        const noteCount = getNoteCount(notebook);
+                        if (noteCount > 0) {
+                          return `${noteCount} notes • Updated ${getLastUpdated(notebook)}`;
+                        } else {
+                          return `${noteCount} notes • Created ${formatCreatedDate(notebook.dateStarted)}`;
+                        }
+                      })()}
+                    </p>
                   </div>
                   <i className="fa-solid fa-chevron-right text-neutral-400 text-sm"></i>
                 </div>
