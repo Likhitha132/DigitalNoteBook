@@ -32,6 +32,12 @@ AI Assistant Guidelines for Student Projects Built on This Starter Template
 - Students are FREE to change this!
 - Tailwind CSS makes it easy to update colors
 
+### 5. "Add global state management for app data"
+- Use React Context pattern (see `/src/lib/useNotebooks.tsx` example)
+- Create provider component and wrap in layout.tsx
+- Export custom hook for consuming components
+- Keep interfaces strongly typed with TypeScript
+
 ## Project Context
 
 This is an educational AI starter template that students will build upon. When helping students:
@@ -371,6 +377,78 @@ ADMIN_EMAIL=admin@yourdomain.com
 9. **Session Refresh**: Automatic token refresh prevents unexpected logouts
 
 ## Common Patterns
+
+### Global State Management with React Context
+```typescript
+// Example: /src/lib/useNotebooks.tsx
+interface DataType {
+  id: string;
+  // ... other fields
+}
+
+interface ContextType {
+  items: DataType[];
+  addItem: (item: Omit<DataType, 'id'>) => void;
+  updateItem: (id: string, updates: Partial<DataType>) => void;
+  deleteItem: (id: string) => void;
+}
+
+export function DataProvider({ children }: { children: ReactNode }) {
+  const [items, setItems] = useState<DataType[]>([]);
+  
+  const addItem = (itemData: Omit<DataType, 'id'>) => {
+    const newItem = { ...itemData, id: Date.now().toString() };
+    setItems(prev => [newItem, ...prev]); // Add to beginning for visibility
+  };
+  
+  return (
+    <DataContext.Provider value={{ items, addItem, updateItem, deleteItem }}>
+      {children}
+    </DataContext.Provider>
+  );
+}
+
+// In layout.tsx: <DataProvider><YourApp /></DataProvider>
+// In components: const { items, addItem } = useData();
+```
+
+### Form Validation Patterns
+```typescript
+// State management
+const [field, setField] = useState('');
+const [errorMessage, setErrorMessage] = useState('');
+const [isSubmitting, setIsSubmitting] = useState(false);
+
+// Validation
+const isFormValid = field.trim() !== '';
+
+// Submit handler with validation
+const handleSubmit = async () => {
+  if (!field.trim()) {
+    setErrorMessage('Please fill in required fields');
+    return;
+  }
+  
+  setIsSubmitting(true);
+  try {
+    // Process form
+    setSuccessMessage('Success!');
+    setTimeout(() => router.push('/next-page'), 1500);
+  } catch {
+    setErrorMessage('Failed to submit');
+  } finally {
+    setIsSubmitting(false);
+  }
+};
+
+// Dynamic button state
+<button 
+  disabled={!isFormValid || isSubmitting}
+  className={isFormValid ? 'bg-black text-white' : 'bg-gray-300 text-gray-500'}
+>
+  {isSubmitting ? 'Saving...' : 'Save'}
+</button>
+```
 
 ### Sending User Notifications
 ```typescript
