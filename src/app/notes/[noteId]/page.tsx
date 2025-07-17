@@ -61,6 +61,8 @@ export default function NoteDetailPage({ params }: NoteDetailProps) {
 
   // Load saved annotations when component mounts or noteId changes
   useEffect(() => {
+    if (!noteId) return; // Early return if noteId not set yet
+    
     const currentNote = getNote(noteId);
     if (currentNote) {
       if (currentNote.annotations) {
@@ -81,15 +83,17 @@ export default function NoteDetailPage({ params }: NoteDetailProps) {
       setCurrentContent('');
       setActionHistory([]);
     }
-  }, [noteId, getNote]); // Depend on noteId and getNote function
+  }, [noteId]); // Only depend on noteId, not the getNote function
 
   // Save annotations when they change
   const saveAnnotations = useCallback((newContent: string, newActionHistory: typeof actionHistory) => {
-    const currentNote = getNote(noteId);
-    if (currentNote) {
-      updateNoteAnnotations(currentNote.id, newContent, newActionHistory);
+    if (noteId) {
+      const currentNote = getNote(noteId);
+      if (currentNote) {
+        updateNoteAnnotations(currentNote.id, newContent, newActionHistory);
+      }
     }
-  }, [noteId, getNote, updateNoteAnnotations]); // Depend on noteId and functions, not note data
+  }, [noteId]); // Only depend on noteId to prevent callback recreation loops
 
   // Save current annotations function
   const saveCurrentAnnotations = () => {
@@ -107,14 +111,16 @@ export default function NoteDetailPage({ params }: NoteDetailProps) {
     return () => {
       // Save on cleanup/unmount using refs to avoid stale closures
       const contentElement = document.querySelector('.note-content');
-      const currentNote = getNote(noteId);
-      if (contentElement && currentNote) {
-        const content = contentElement.innerHTML;
-        // Use ref values to get current state without dependencies
-        updateNoteAnnotations(currentNote.id, content, actionHistoryRef.current);
+      if (contentElement && noteId) {
+        const currentNote = getNote(noteId);
+        if (currentNote) {
+          const content = contentElement.innerHTML;
+          // Use ref values to get current state without dependencies
+          updateNoteAnnotations(currentNote.id, content, actionHistoryRef.current);
+        }
       }
     };
-  }, [noteId, getNote, updateNoteAnnotations]); // Only essential dependencies
+  }, [noteId]); // Only depend on noteId to prevent cleanup loops
 
   if (loading || !user) return null;
 
@@ -381,8 +387,8 @@ Remember to review these notes regularly and connect them to broader course them
         setCurrentContent(newContent);
         saveAnnotations(newContent, newActionHistory);
       }
-    } catch (error) {
-      console.log('Undo error:', error);
+    } catch {
+      // Undo failed - ignore silently
     }
   };
 
@@ -432,18 +438,22 @@ Remember to review these notes regularly and connect them to broader course them
         };
         
         const newActionHistory = [...actionHistory, newAction];
-        setActionHistory(newActionHistory);
         
-        // Save the new content with annotation
+        // Batch state updates to prevent multiple re-renders
         const contentElement = document.querySelector('.note-content');
         if (contentElement) {
           const newContent = contentElement.innerHTML;
-          setCurrentContent(newContent);
-          saveAnnotations(newContent, newActionHistory);
+          
+          // Use setTimeout to ensure DOM updates are complete before state updates
+          setTimeout(() => {
+            setActionHistory(newActionHistory);
+            setCurrentContent(newContent);
+            saveAnnotations(newContent, newActionHistory);
+          }, 0);
         }
       }
-    } catch (error) {
-      console.log('Highlighting error:', error);
+    } catch {
+      // Highlighting failed - ignore silently
     }
   };
 
@@ -486,17 +496,21 @@ Remember to review these notes regularly and connect them to broader course them
       };
       
       const newActionHistory = [...actionHistory, newAction];
-      setActionHistory(newActionHistory);
       
-      // Save the new content after erasure
+      // Batch state updates to prevent multiple re-renders
       const contentElement = document.querySelector('.note-content');
       if (contentElement) {
         const newContent = contentElement.innerHTML;
-        setCurrentContent(newContent);
-        saveAnnotations(newContent, newActionHistory);
+        
+        // Use setTimeout to ensure DOM updates are complete before state updates
+        setTimeout(() => {
+          setActionHistory(newActionHistory);
+          setCurrentContent(newContent);
+          saveAnnotations(newContent, newActionHistory);
+        }, 0);
       }
-    } catch (error) {
-      console.log('Erasing error:', error);
+    } catch {
+      // Erasing failed - ignore silently
     }
   };
 
@@ -543,7 +557,7 @@ Remember to review these notes regularly and connect them to broader course them
           )}
         </div>
         
-        <h1 className="text-lg text-neutral-900 truncate max-w-[150px] text-center">
+        <h1 className="text-xl font-semibold text-neutral-900 truncate max-w-[200px] text-center">
           {note?.title}
         </h1>
         
@@ -601,7 +615,7 @@ Remember to review these notes regularly and connect them to broader course them
           </button>
           
           <button 
-            onClick={() => router.push(`/notes/${noteId}/summary/setup`)}
+            onClick={() => router.push(`/ai/summary/setup?noteId=${noteId}`)}
             className="flex-shrink-0 px-3 py-2 bg-green-50 border border-green-200 rounded-lg flex items-center space-x-2 hover:bg-green-100 transition-colors"
           >
             <i className="fa-solid fa-file-text text-green-600 text-sm"></i>
@@ -640,7 +654,6 @@ Remember to review these notes regularly and connect them to broader course them
             >
               {note ? (
                 <div className="prose max-w-none">
-                  <h1 className="text-2xl font-bold text-neutral-900 mb-6">{note.title}</h1>
                   <div 
                     className="whitespace-pre-line text-neutral-800 leading-relaxed"
                     dangerouslySetInnerHTML={{ __html: currentContent }}

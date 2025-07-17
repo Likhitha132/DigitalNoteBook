@@ -531,6 +531,162 @@ const response = await fetch('/api/ai/image', {
 
 ## Advanced Patterns & Learnings
 
+### Performance-Critical useEffect Patterns
+
+When working with complex state dependencies, especially in annotation systems or real-time features:
+
+```typescript
+// ❌ AVOID: Function dependencies that cause infinite loops
+useEffect(() => {
+  const data = getNote(noteId);
+  // Process data
+}, [noteId, getNote]); // getNote changes every render
+
+// ✅ PREFER: Stable dependencies only, use refs for function access
+useEffect(() => {
+  if (!noteId) return;
+  const data = getNote(noteId);
+  // Process data
+}, [noteId]); // Only stable primitive values
+
+// For cleanup effects, use refs to avoid stale closures
+const stateRef = useRef();
+useEffect(() => {
+  stateRef.current = currentState;
+}, [currentState]);
+
+useEffect(() => {
+  return () => {
+    // Use ref value in cleanup to avoid dependency issues
+    cleanup(stateRef.current);
+  };
+}, [noteId]); // Only essential dependencies
+```
+
+### Context-Aware Navigation Patterns
+
+Implement smart navigation that adapts based on user context:
+
+```typescript
+// Detect context using URL parameters
+const searchParams = useSearchParams();
+const contextId = searchParams.get('contextId');
+const isContextAware = !!contextId;
+
+// Context-aware component behavior
+useEffect(() => {
+  if (isContextAware && contextId) {
+    // Auto-populate from context
+    setSelectedData(getDataFromContext(contextId));
+  }
+}, [isContextAware, contextId]);
+
+// Smart back navigation
+const handleBack = () => {
+  if (isContextAware && contextId) {
+    router.push(`/original-context/${contextId}`);
+  } else {
+    router.push('/global-hub');
+  }
+};
+```
+
+### DOM Manipulation Performance in React
+
+When building annotation tools or complex DOM interactions:
+
+```typescript
+// ❌ AVOID: Immediate state updates during DOM manipulation
+const handleDOMChange = () => {
+  // DOM manipulation
+  element.innerHTML = newContent;
+  
+  // Immediate state update can cause conflicts
+  setState(newState);
+};
+
+// ✅ PREFER: Defer state updates until after DOM changes
+const handleDOMChange = () => {
+  // DOM manipulation first
+  element.innerHTML = newContent;
+  
+  // Defer state updates to next tick
+  setTimeout(() => {
+    setState(newState);
+    saveChanges(newState);
+  }, 0);
+};
+```
+
+### Next.js 15 Suspense Requirements
+
+For pages using `useSearchParams()` or other dynamic hooks:
+
+```typescript
+// ❌ Will cause build errors in Next.js 15
+export default function Page() {
+  const searchParams = useSearchParams();
+  // Component logic
+}
+
+// ✅ Wrap in Suspense for static generation compatibility
+function PageContent() {
+  const searchParams = useSearchParams();
+  // Component logic
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={
+      <div className="loading-state">
+        <div className="spinner" />
+        <p>Loading...</p>
+      </div>
+    }>
+      <PageContent />
+    </Suspense>
+  );
+}
+```
+
+### Progressive Form Patterns
+
+For complex multi-step forms with conditional sections:
+
+```typescript
+// Progressive disclosure based on selections
+const [selectedCategory, setSelectedCategory] = useState('');
+const [showAdvanced, setShowAdvanced] = useState(false);
+
+return (
+  <form>
+    {/* Always show primary selection */}
+    <CategorySelector 
+      value={selectedCategory}
+      onChange={setSelectedCategory}
+    />
+    
+    {/* Show dependent fields only when category selected */}
+    {selectedCategory && (
+      <DependentFields 
+        category={selectedCategory}
+        onAdvancedToggle={setShowAdvanced}
+      />
+    )}
+    
+    {/* Show advanced options only when explicitly requested */}
+    {showAdvanced && (
+      <AdvancedOptions />
+    )}
+    
+    {/* Show submit only when form is valid */}
+    {isFormValid && (
+      <SubmitButton />
+    )}
+  </form>
+);
+```
+
 ### AI Integration Patterns
 When integrating AI-powered features, follow these established patterns:
 

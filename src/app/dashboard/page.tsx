@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/useAuth';
 import { useNotebooks, type Notebook } from '@/lib/useNotebooks';
 
 export default function DashboardPage() {
-  const { user, loading, logout } = useAuth();
+  const { user, loading } = useAuth();
   const { notebooks, getNoteCount, getLastUpdated } = useNotebooks();
   const router = useRouter();
 
@@ -127,7 +127,10 @@ export default function DashboardPage() {
             <i className="fa-solid fa-home text-lg mb-1"></i>
             <span className="text-xs">Dashboard</span>
           </button>
-          <button className="flex flex-col items-center py-2 text-neutral-400">
+          <button 
+            onClick={() => router.push('/search')}
+            className="flex flex-col items-center py-2 text-neutral-400"
+          >
             <i className="fa-solid fa-search text-lg mb-1"></i>
             <span className="text-xs">Search</span>
           </button>
@@ -138,9 +141,12 @@ export default function DashboardPage() {
             <i className="fa-solid fa-calendar text-lg mb-1"></i>
             <span className="text-xs">Calendar</span>
           </button>
-          <button className="flex flex-col items-center py-2 text-neutral-400" onClick={logout}>
-            <i className="fa-solid fa-user text-lg mb-1"></i>
-            <span className="text-xs">Profile</span>
+          <button 
+            className="flex flex-col items-center py-2 text-neutral-400" 
+            onClick={() => router.push('/ai-tools')}
+          >
+            <i className="fa-solid fa-robot text-lg mb-1"></i>
+            <span className="text-xs">AI Tools</span>
           </button>
         </div>
       </nav>
