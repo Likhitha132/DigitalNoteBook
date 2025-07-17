@@ -529,6 +529,197 @@ const response = await fetch('/api/ai/image', {
 });
 ```
 
+## Advanced Patterns & Learnings
+
+### AI Integration Patterns
+When integrating AI-powered features, follow these established patterns:
+
+```typescript
+// AI Text Extraction Pattern
+const processImageFile = async (file: File) => {
+  setIsProcessing(true);
+  try {
+    // 1. Upload file first
+    const formData = new FormData();
+    formData.append('file', file);
+    const uploadResponse = await fetch('/api/upload', {
+      method: 'POST',
+      body: formData,
+    });
+    
+    // 2. Extract text using AI
+    const aiResponse = await fetch('/api/ai/image', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fileId: uploadData.fileId }),
+    });
+    
+    // 3. Update UI with results
+    const aiData = await aiResponse.json();
+    setExtractedText(aiData.processedText);
+  } catch (error) {
+    setErrorMessage('Failed to process image');
+  } finally {
+    setIsProcessing(false);
+  }
+};
+```
+
+### Next.js 15 Compatibility
+Dynamic route parameters are now promises and require proper handling:
+
+```typescript
+// Next.js 15 Pattern
+interface PageProps {
+  params: Promise<{ id: string }>;
+}
+
+export default function Page({ params }: PageProps) {
+  const [resolvedId, setResolvedId] = useState<string>('');
+  
+  useEffect(() => {
+    params.then(resolvedParams => {
+      setResolvedId(resolvedParams.id);
+    });
+  }, [params]);
+  
+  // Use resolvedId instead of params.id
+  const data = getData(resolvedId);
+}
+```
+
+### Error Handling Best Practices
+Comprehensive error handling with detailed logging:
+
+```typescript
+// API Error Handling Pattern
+export async function POST(request: NextRequest) {
+  try {
+    // Main logic here
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    if (error instanceof Response) {
+      return error; // Re-throw auth errors
+    }
+    console.error('API Error:', error);
+    return NextResponse.json(
+      { 
+        error: 'Operation failed', 
+        details: error instanceof Error ? error.message : 'Unknown error' 
+      },
+      { status: 500 }
+    );
+  }
+}
+```
+
+### Loading States and User Feedback
+Consistent loading patterns across the application:
+
+```typescript
+// Loading State Pattern
+const [isProcessing, setIsProcessing] = useState(false);
+const [processingStep, setProcessingStep] = useState<string>('');
+
+// Usage in components
+{isProcessing && (
+  <div className="flex items-center space-x-2 text-blue-600">
+    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+    <span className="text-sm">{processingStep}</span>
+  </div>
+)}
+```
+
+### DOM Manipulation in React
+When building annotation tools, we learned important patterns for safe DOM manipulation:
+
+```typescript
+// Safe element targeting with closest()
+const highlightSpan = target.closest('[data-highlight-id]') as HTMLElement;
+
+// Store original state for undo functionality
+const originalHTML = parentElement.outerHTML;
+
+// Separate event handling for different interaction patterns
+onMouseUp={handleTextSelection}  // For highlighting
+onClick={handleClick}           // For erasing
+```
+
+### Tool State Management
+Managing multiple annotation tools requires careful state coordination:
+
+```typescript
+// Tool mutual exclusivity
+const toggleHighlighter = () => {
+  setIsHighlighterActive(!isHighlighterActive);
+  if (isEraserActive) {
+    setIsEraserActive(false); // Auto-deactivate other tools
+  }
+};
+
+// Conditional user interactions
+style={{
+  userSelect: isHighlighterActive ? 'text' : 'none',
+  cursor: isHighlighterActive ? 'text' : isEraserActive ? 'pointer' : 'default'
+}}
+```
+
+### Action History for Undo Systems
+Implementing comprehensive undo requires storing complete state snapshots:
+
+```typescript
+interface ActionHistory {
+  type: 'highlight' | 'erase';
+  element: HTMLElement;
+  originalHTML: string;  // Complete HTML state for perfect restoration
+  timestamp: number;
+}
+
+// Restore exact previous state
+const handleUndo = () => {
+  const lastAction = actionHistory[actionHistory.length - 1];
+  lastAction.element.outerHTML = lastAction.originalHTML;
+};
+```
+
+### Navigation State Calculations
+Complex navigation requires efficient lookup algorithms:
+
+```typescript
+const getNavigationInfo = () => {
+  // Cross-chapter note lookup
+  for (const notebook of notebooks) {
+    for (const chapter of notebook.chapters) {
+      const noteIndex = chapter.notes.findIndex(n => n.id === noteId);
+      if (noteIndex !== -1) {
+        return {
+          previousNote: noteIndex > 0 ? chapter.notes[noteIndex - 1] : null,
+          nextNote: noteIndex < chapter.notes.length - 1 ? chapter.notes[noteIndex + 1] : null,
+          isFirst: noteIndex === 0,
+          isLast: noteIndex === chapter.notes.length - 1
+        };
+      }
+    }
+  }
+};
+```
+
+### Content Generation Patterns
+Smart content generation based on context provides realistic user experiences:
+
+```typescript
+const generateSampleContent = (noteTitle: string) => {
+  const title = noteTitle.toLowerCase();
+  
+  if (title.includes('cell') || title.includes('membrane')) {
+    return { title: noteTitle, content: `Cell Structure and Function...` };
+  } else if (title.includes('velocity') || title.includes('motion')) {
+    return { title: noteTitle, content: `Velocity and Motion Analysis...` };
+  }
+  // Default fallback content
+};
+```
+
 ## UI Patterns
 
 - **Current Design**: Clean black/white/gray theme (students can change this!)

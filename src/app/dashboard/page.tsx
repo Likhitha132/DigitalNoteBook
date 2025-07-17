@@ -131,7 +131,10 @@ export default function DashboardPage() {
             <i className="fa-solid fa-search text-lg mb-1"></i>
             <span className="text-xs">Search</span>
           </button>
-          <button className="flex flex-col items-center py-2 text-neutral-400">
+          <button 
+            onClick={() => router.push('/calendar')}
+            className="flex flex-col items-center py-2 text-neutral-400"
+          >
             <i className="fa-solid fa-calendar text-lg mb-1"></i>
             <span className="text-xs">Calendar</span>
           </button>

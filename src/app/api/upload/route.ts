@@ -84,34 +84,44 @@ export async function POST(request: NextRequest) {
       });
     
     if (uploadError) {
+      console.error('Supabase upload error:', uploadError);
       return NextResponse.json(
-        { error: 'Failed to upload file' },
+        { error: 'Failed to upload file to storage', details: uploadError.message },
         { status: 500 }
       );
     }
     
     // Create a record in the database
-    const fileRecord = await prisma.file.create({
-      data: {
-        path: filePath,
-        filename: file.name,
-        mimeType: file.type,
-        size: file.size,
-        userId: user.id,
-      },
-    });
-    
-    return NextResponse.json({
-      fileId: fileRecord.id,
-      fileName: file.name,
-      message: 'File uploaded successfully',
-    });
+    try {
+      const fileRecord = await prisma.file.create({
+        data: {
+          path: filePath,
+          filename: file.name,
+          mimeType: file.type,
+          size: file.size,
+          userId: user.id,
+        },
+      });
+      
+      return NextResponse.json({
+        fileId: fileRecord.id,
+        fileName: file.name,
+        message: 'File uploaded successfully',
+      });
+    } catch (dbError) {
+      console.error('Database error:', dbError);
+      return NextResponse.json(
+        { error: 'Failed to save file record to database', details: dbError instanceof Error ? dbError.message : 'Unknown database error' },
+        { status: 500 }
+      );
+    }
   } catch (error) {
     if (error instanceof Response) {
       return error;
     }
+    console.error('Upload error:', error);
     return NextResponse.json(
-      { error: 'Failed to upload file' },
+      { error: 'Failed to upload file', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     );
   }

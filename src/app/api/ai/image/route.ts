@@ -86,14 +86,14 @@ export async function POST(request: NextRequest) {
     const messages = [
       {
         role: "system" as const,
-        content: 'You are a helpful AI assistant. Analyze the image and provide insights based on what you see.'
+        content: 'You are a helpful AI assistant that extracts text from images. Your task is to identify and transcribe all readable text from the image accurately, maintaining the original formatting and structure as much as possible.'
       },
       {
         role: "user" as const,
         content: [
           { 
             type: "text" as const, 
-            text: 'Please analyze this image and describe what you see.' 
+            text: 'Please extract all readable text from this image. Include all text you can see, maintaining the original structure and formatting. If there are handwritten notes, equations, diagrams with labels, or printed text, include all of it. If no text is visible, respond with "No readable text found in this image."' 
           },
           { 
             type: "image_url" as const, 

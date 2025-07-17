@@ -65,11 +65,11 @@ export default function WelcomePage() {
           </p>
 
           <p className="text-gray-600 mb-6">
-            The "Admin Panel" button above lets you manage users (only admin users will see it, not regular users). Keep the admin link somewhere appropriate.
+            The &quot;Admin Panel&quot; button above lets you manage users (only admin users will see it, not regular users). Keep the admin link somewhere appropriate.
           </p>
 
           <p className="text-gray-600 mb-6">
-            The "Logout" button is essential - make sure to keep it easily accessible in your app's navigation, typically in the top-right corner where users expect it.
+            The &quot;Logout&quot; button is essential - make sure to keep it easily accessible in your app&apos;s navigation, typically in the top-right corner where users expect it.
           </p>
 
           <div className="bg-gray-50 rounded-lg p-6 mb-6">
@@ -80,7 +80,7 @@ export default function WelcomePage() {
               Ask Claude Code:
             </p>
             <div className="bg-white border border-gray-200 rounded p-4 font-mono text-sm text-gray-800">
-              "Delete the welcome page and update the auth flow to redirect to /[your-page-name] instead"
+              &quot;Delete the welcome page and update the auth flow to redirect to /[your-page-name] instead&quot;
             </div>
           </div>
 

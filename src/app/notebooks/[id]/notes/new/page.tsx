@@ -6,9 +6,9 @@ import { useAuth } from '@/lib/useAuth';
 import { useNotebooks } from '@/lib/useNotebooks';
 
 interface AddNoteProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
 export default function AddNotePage({ params }: AddNoteProps) {
@@ -18,13 +18,22 @@ export default function AddNotePage({ params }: AddNoteProps) {
   
   // Form state
   const [title, setTitle] = useState('');
-  const [photos, setPhotos] = useState<string[]>([]);
+  const [photos, setPhotos] = useState<{ fileId: string; fileName: string; extractedText?: string }[]>([]);
   const [selectedChapter, setSelectedChapter] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isProcessingImage, setIsProcessingImage] = useState(false);
+  const [processingImageIndex, setProcessingImageIndex] = useState<number | null>(null);
+  const [notebookId, setNotebookId] = useState<string>('');
 
-  const notebook = getNotebook(params.id);
+  const notebook = getNotebook(notebookId);
+  
+  useEffect(() => {
+    params.then(resolvedParams => {
+      setNotebookId(resolvedParams.id);
+    });
+  }, [params]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -33,7 +42,7 @@ export default function AddNotePage({ params }: AddNoteProps) {
   }, [user, loading, router]);
 
   // Validation
-  const isFormValid = title.trim() !== '' && photos.length > 0;
+  const isFormValid = title.trim() !== '' && photos.length > 0 && !isProcessingImage;
 
   // Form handlers
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -57,17 +66,27 @@ export default function AddNotePage({ params }: AddNoteProps) {
     setIsSubmitting(true);
     
     try {
+      // Create preview from extracted text if available
+      const allExtractedText = photos
+        .map(photo => photo.extractedText)
+        .filter(text => text && text !== 'No readable text found in this image.')
+        .join('\n\n');
+      
+      const preview = allExtractedText 
+        ? allExtractedText.substring(0, 200) + (allExtractedText.length > 200 ? '...' : '')
+        : `Photo note: ${title.trim()}`;
+      
       // Add note to notebook
-      addNote(params.id, selectedChapter || null, {
+      addNote(notebookId, selectedChapter || null, {
         title: title.trim(),
-        preview: `Photo note: ${title.trim()}`, // Simple preview based on title
+        preview,
       });
       
       setSuccessMessage('Note created successfully!');
       
       // Navigate back to notebook after success
       setTimeout(() => {
-        router.push(`/notebooks/${params.id}`);
+        router.push(`/notebooks/${notebookId}`);
       }, 1500);
       
     } catch {
@@ -77,10 +96,84 @@ export default function AddNotePage({ params }: AddNoteProps) {
     }
   };
 
-  // Mock photo handling (for demonstration)
+  // Real photo handling with file upload and AI text extraction
   const handleAddPhoto = () => {
-    // Simulate adding a photo
-    setPhotos(prev => [...prev, `photo${prev.length + 1}`]);
+    // Create a hidden file input element
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.multiple = true;
+    
+    fileInput.onchange = async (e) => {
+      const files = (e.target as HTMLInputElement).files;
+      if (!files || files.length === 0) return;
+      
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        await processImageFile(file);
+      }
+    };
+    
+    fileInput.click();
+  };
+
+  const processImageFile = async (file: File) => {
+    setIsProcessingImage(true);
+    setProcessingImageIndex(photos.length);
+    
+    try {
+      // Upload the file first
+      const formData = new FormData();
+      formData.append('file', file);
+      
+      const uploadResponse = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      
+      if (!uploadResponse.ok) {
+        const errorData = await uploadResponse.json();
+        throw new Error(errorData.details || errorData.error || 'Failed to upload image');
+      }
+      
+      const uploadData = await uploadResponse.json();
+      
+      // Add photo to state immediately with placeholder
+      const newPhoto = { 
+        fileId: uploadData.fileId, 
+        fileName: uploadData.fileName,
+        extractedText: undefined 
+      };
+      
+      setPhotos(prev => [...prev, newPhoto]);
+      
+      // Extract text from uploaded image
+      const aiResponse = await fetch('/api/ai/image', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ fileId: uploadData.fileId }),
+      });
+      
+      if (aiResponse.ok) {
+        const aiData = await aiResponse.json();
+        
+        // Update the photo with extracted text
+        setPhotos(prev => prev.map((photo, index) => 
+          index === prev.length - 1 
+            ? { ...photo, extractedText: aiData.processedText }
+            : photo
+        ));
+      }
+      
+    } catch (error) {
+      console.error('Error processing image:', error);
+      setErrorMessage('Failed to process image. Please try again.');
+    } finally {
+      setIsProcessingImage(false);
+      setProcessingImageIndex(null);
+    }
   };
 
   const handleRemovePhoto = (index: number) => {
@@ -95,14 +188,14 @@ export default function AddNotePage({ params }: AddNoteProps) {
       <header className="border-b border-neutral-200 bg-white sticky top-0 z-50">
         <div className="flex items-center justify-between px-4 py-3">
           <button 
-            onClick={() => router.push(`/notebooks/${params.id}`)}
+            onClick={() => router.push(`/notebooks/${notebookId}`)}
             className="p-2 -ml-2"
           >
             <i className="fa-solid fa-arrow-left text-neutral-600 text-lg"></i>
           </button>
           <h1 className="text-lg text-neutral-900">Add New Note</h1>
           <button 
-            onClick={() => router.push(`/notebooks/${params.id}`)}
+            onClick={() => router.push(`/notebooks/${notebookId}`)}
             className="text-neutral-600 text-sm px-2"
           >
             Cancel
@@ -148,21 +241,67 @@ export default function AddNotePage({ params }: AddNoteProps) {
 
             {/* Photo Preview Grid (when photos are added) */}
             {photos.length > 0 && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-4">
                 {photos.map((photo, index) => (
-                  <div key={index} className="relative bg-neutral-200 aspect-square rounded-lg overflow-hidden">
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <span className="text-white text-xs">{photo}</span>
+                  <div key={index} className="relative bg-neutral-100 border border-neutral-200 rounded-lg overflow-hidden">
+                    {/* Image Preview Header */}
+                    <div className="flex items-center justify-between p-3 bg-neutral-50 border-b border-neutral-200">
+                      <div className="flex items-center space-x-2">
+                        <i className="fa-solid fa-image text-neutral-600 text-sm"></i>
+                        <span className="text-sm text-neutral-700 truncate">{photo.fileName}</span>
+                      </div>
+                      <button 
+                        type="button"
+                        onClick={() => handleRemovePhoto(index)}
+                        className="bg-white rounded-full p-1 shadow-sm hover:bg-neutral-50"
+                      >
+                        <i className="fa-solid fa-times text-neutral-600 text-xs"></i>
+                      </button>
                     </div>
-                    <button 
-                      type="button"
-                      onClick={() => handleRemovePhoto(index)}
-                      className="absolute top-2 right-2 bg-white rounded-full p-1 shadow-sm"
-                    >
-                      <i className="fa-solid fa-times text-neutral-600 text-xs"></i>
-                    </button>
+                    
+                    {/* Extracted Text Content */}
+                    <div className="p-3">
+                      {isProcessingImage && processingImageIndex === index ? (
+                        <div className="flex items-center space-x-2 text-blue-600">
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                          <span className="text-sm">Extracting text from image...</span>
+                        </div>
+                      ) : photo.extractedText ? (
+                        <div>
+                          <div className="flex items-center space-x-2 mb-2">
+                            <i className="fa-solid fa-check-circle text-green-600 text-sm"></i>
+                            <span className="text-sm text-green-700 font-medium">Text extracted successfully</span>
+                          </div>
+                          <div className="bg-white border border-neutral-200 rounded p-2 text-sm text-neutral-700 max-h-32 overflow-y-auto">
+                            {photo.extractedText === 'No readable text found in this image.' ? (
+                              <span className="text-neutral-500 italic">{photo.extractedText}</span>
+                            ) : (
+                              <pre className="whitespace-pre-wrap font-mono text-xs">{photo.extractedText}</pre>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-sm text-neutral-500">
+                          <i className="fa-solid fa-clock text-neutral-400 mr-1"></i>
+                          Waiting to process...
+                        </div>
+                      )}
+                    </div>
                   </div>
                 ))}
+              </div>
+            )}
+            
+            {/* Processing indicator when adding new image */}
+            {isProcessingImage && processingImageIndex === photos.length && (
+              <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+                <div className="flex items-center space-x-3">
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600"></div>
+                  <div>
+                    <p className="text-sm text-blue-700 font-medium">Processing image...</p>
+                    <p className="text-xs text-blue-600">Uploading and extracting text using AI</p>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -232,7 +371,7 @@ export default function AddNotePage({ params }: AddNoteProps) {
         
         {!isFormValid && (
           <p className="text-xs text-neutral-500 text-center mt-2">
-            Title and at least one photo required
+            {isProcessingImage ? 'Please wait for image processing to complete' : 'Title and at least one photo required'}
           </p>
         )}
       </div>

@@ -6,15 +6,23 @@ import { useAuth } from '@/lib/useAuth';
 import { useNotebooks } from '@/lib/useNotebooks';
 
 interface AddChapterProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
 export default function AddChapterPage({ params }: AddChapterProps) {
   const { user, loading } = useAuth();
   const { addChapter } = useNotebooks();
   const router = useRouter();
+  
+  const [notebookId, setNotebookId] = useState<string>('');
+  
+  useEffect(() => {
+    params.then(resolvedParams => {
+      setNotebookId(resolvedParams.id);
+    });
+  }, [params]);
   
   // Form state
   const [title, setTitle] = useState('');
@@ -49,8 +57,13 @@ export default function AddChapterPage({ params }: AddChapterProps) {
     setIsSubmitting(true);
     
     try {
+      if (!notebookId) {
+        setErrorMessage('Notebook ID not found. Please try again.');
+        return;
+      }
+      
       // Add chapter to notebook
-      addChapter(params.id, {
+      addChapter(notebookId, {
         title: title.trim(),
       });
       
@@ -58,7 +71,7 @@ export default function AddChapterPage({ params }: AddChapterProps) {
       
       // Navigate back to notebook after success
       setTimeout(() => {
-        router.push(`/notebooks/${params.id}`);
+        router.push(`/notebooks/${notebookId}`);
       }, 1500);
       
     } catch {
@@ -75,14 +88,14 @@ export default function AddChapterPage({ params }: AddChapterProps) {
       {/* Header */}
       <header className="flex items-center justify-between p-4 border-b border-neutral-200">
         <button 
-          onClick={() => router.push(`/notebooks/${params.id}`)}
+          onClick={() => router.push(`/notebooks/${notebookId}`)}
           className="p-2"
         >
           <i className="fa-solid fa-arrow-left text-neutral-600 text-lg"></i>
         </button>
         <h1 className="text-lg text-neutral-900">Add New Chapter</h1>
         <button 
-          onClick={() => router.push(`/notebooks/${params.id}`)}
+          onClick={() => router.push(`/notebooks/${notebookId}`)}
           className="p-2 text-neutral-600"
         >
           <span className="text-sm">Cancel</span>

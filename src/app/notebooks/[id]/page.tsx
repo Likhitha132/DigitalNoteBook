@@ -6,9 +6,9 @@ import { useAuth } from '@/lib/useAuth';
 import { useNotebooks } from '@/lib/useNotebooks';
 
 interface NotebookDetailProps {
-  params: {
+  params: Promise<{
     id: string;
-  };
+  }>;
 }
 
 export default function NotebookDetailPage({ params }: NotebookDetailProps) {
@@ -16,8 +16,15 @@ export default function NotebookDetailPage({ params }: NotebookDetailProps) {
   const { getNotebook } = useNotebooks();
   const router = useRouter();
   const [expandedChapter, setExpandedChapter] = useState<string | null>(null);
+  const [notebookId, setNotebookId] = useState<string>('');
   
-  const notebook = getNotebook(params.id);
+  const notebook = getNotebook(notebookId);
+  
+  useEffect(() => {
+    params.then(resolvedParams => {
+      setNotebookId(resolvedParams.id);
+    });
+  }, [params]);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -92,9 +99,10 @@ export default function NotebookDetailPage({ params }: NotebookDetailProps) {
                 {expandedChapter === chapter.id && chapter.notes.length > 0 && (
                   <div className="border-t border-neutral-100">
                     {chapter.notes.map((note, index) => (
-                      <div 
-                        key={note.id} 
-                        className={`p-3 ${index < chapter.notes.length - 1 ? 'border-b border-neutral-100' : ''}`}
+                      <button
+                        key={note.id}
+                        onClick={() => router.push(`/notes/${note.id}`)}
+                        className={`w-full p-3 text-left hover:bg-neutral-50 transition-colors ${index < chapter.notes.length - 1 ? 'border-b border-neutral-100' : ''}`}
                       >
                         <div className="flex items-start justify-between">
                           <div className="flex-1">
@@ -104,7 +112,7 @@ export default function NotebookDetailPage({ params }: NotebookDetailProps) {
                           </div>
                           <i className="fa-solid fa-chevron-right text-neutral-400 text-sm ml-2"></i>
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -127,14 +135,14 @@ export default function NotebookDetailPage({ params }: NotebookDetailProps) {
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-neutral-200 px-4 py-4">
         <div className="flex space-x-3">
           <button 
-            onClick={() => router.push(`/notebooks/${params.id}/chapters/new`)}
+            onClick={() => router.push(`/notebooks/${notebookId}/chapters/new`)}
             className="flex-1 bg-neutral-900 text-white py-3 rounded-lg text-sm"
           >
             <i className="fa-solid fa-plus mr-2"></i>
             Add Chapter
           </button>
           <button 
-            onClick={() => router.push(`/notebooks/${params.id}/notes/new`)}
+            onClick={() => router.push(`/notebooks/${notebookId}/notes/new`)}
             className="flex-1 border border-neutral-300 text-neutral-700 py-3 rounded-lg text-sm"
           >
             <i className="fa-solid fa-note-sticky mr-2"></i>

@@ -2,12 +2,21 @@
 
 import { createContext, useContext, useState, ReactNode } from 'react';
 
+interface AnnotationAction {
+  type: 'highlight' | 'erase';
+  elementId: string;
+  originalHTML: string;
+  timestamp: number;
+}
+
 interface Note {
   id: string;
   title: string;
   preview: string;
   dateCreated: string;
   chapterId: string;
+  annotations?: string; // Stored HTML with highlights
+  actionHistory?: AnnotationAction[]; // History for undo functionality
 }
 
 interface Chapter {
@@ -32,8 +41,10 @@ interface NotebooksContextType {
   updateNotebook: (id: string, updates: Partial<Notebook>) => void;
   deleteNotebook: (id: string) => void;
   getNotebook: (id: string) => Notebook | undefined;
+  getNote: (noteId: string) => (Note & { notebookId: string }) | undefined;
   addChapter: (notebookId: string, chapter: Omit<Chapter, 'id' | 'notebookId' | 'noteCount' | 'notes'>) => void;
   addNote: (notebookId: string, chapterId: string | null, note: Omit<Note, 'id' | 'dateCreated' | 'chapterId'>) => void;
+  updateNoteAnnotations: (noteId: string, annotations: string, actionHistory: AnnotationAction[]) => void;
   getNoteCount: (notebook: Notebook) => number;
   getLastUpdated: (notebook: Notebook) => string;
 }
@@ -44,8 +55,10 @@ const NotebooksContext = createContext<NotebooksContextType>({
   updateNotebook: () => {},
   deleteNotebook: () => {},
   getNotebook: () => undefined,
+  getNote: () => undefined,
   addChapter: () => {},
   addNote: () => {},
+  updateNoteAnnotations: () => {},
   getNoteCount: () => 0,
   getLastUpdated: () => '',
 });
@@ -193,6 +206,18 @@ export function NotebooksProvider({ children }: { children: ReactNode }) {
     return notebooks.find(notebook => notebook.id === id);
   };
 
+  const getNote = (noteId: string) => {
+    for (const notebook of notebooks) {
+      for (const chapter of notebook.chapters) {
+        const note = chapter.notes.find(note => note.id === noteId);
+        if (note) {
+          return { ...note, notebookId: notebook.id };
+        }
+      }
+    }
+    return undefined;
+  };
+
   const addChapter = (notebookId: string, chapterData: Omit<Chapter, 'id' | 'notebookId' | 'noteCount' | 'notes'>) => {
     const newChapter: Chapter = {
       ...chapterData,
@@ -265,6 +290,20 @@ export function NotebooksProvider({ children }: { children: ReactNode }) {
     return notebook.chapters.reduce((total, chapter) => total + chapter.notes.length, 0);
   };
 
+  const updateNoteAnnotations = (noteId: string, annotations: string, actionHistory: AnnotationAction[]) => {
+    setNotebooks(prev => prev.map(notebook => ({
+      ...notebook,
+      chapters: notebook.chapters.map(chapter => ({
+        ...chapter,
+        notes: chapter.notes.map(note => 
+          note.id === noteId 
+            ? { ...note, annotations, actionHistory }
+            : note
+        )
+      }))
+    })));
+  };
+
   const getLastUpdated = (notebook: Notebook) => {
     if (notebook.chapters.length === 0) {
       return 'No notes yet';
@@ -299,7 +338,7 @@ export function NotebooksProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <NotebooksContext.Provider value={{ notebooks, addNotebook, updateNotebook, deleteNotebook, getNotebook, addChapter, addNote, getNoteCount, getLastUpdated }}>
+    <NotebooksContext.Provider value={{ notebooks, addNotebook, updateNotebook, deleteNotebook, getNotebook, getNote, addChapter, addNote, updateNoteAnnotations, getNoteCount, getLastUpdated }}>
       {children}
     </NotebooksContext.Provider>
   );
