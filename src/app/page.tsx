@@ -43,10 +43,10 @@ export default function Home() {
               {user ? (
                 <>
                   <button
-                    onClick={() => router.push('/welcome')}
+                    onClick={() => router.push('/dashboard')}
                     className="px-4 py-2 text-gray-700 font-medium border border-gray-300 rounded hover:bg-gray-50 transition-all"
                   >
-                    Go to Welcome
+                    Go to Dashboard
                   </button>
                   {user.role === 'admin' && (
                     <button
@@ -83,12 +83,12 @@ export default function Home() {
                 <>
                   <button
                     onClick={() => {
-                      router.push('/welcome');
+                      router.push('/dashboard');
                       setIsMenuOpen(false);
                     }}
                     className="w-full text-left px-4 py-3 text-gray-700 font-medium border border-gray-300 rounded hover:bg-gray-50 transition-all"
                   >
-                    Go to Welcome
+                    Go to Dashboard
                   </button>
                   {user.role === 'admin' && (
                     <button

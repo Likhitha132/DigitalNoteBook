@@ -3,9 +3,13 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/useAuth';
+import { useTests } from '@/lib/useTests';
+import { useNotebooks } from '@/lib/useNotebooks';
 
 export default function CalendarPage() {
   const { user, loading } = useAuth();
+  const { getTestsForDate } = useTests();
+  const { notebooks } = useNotebooks();
   const router = useRouter();
   const [currentDate, setCurrentDate] = useState(new Date());
 
@@ -43,20 +47,41 @@ export default function CalendarPage() {
     
     // Add current month's days
     for (let day = 1; day <= daysInMonth; day++) {
-      const hasEvent = [3, 11, 15, 22, 30].includes(day);
-      const events = [];
+      const currentDate = new Date(year, month, day);
+      const dayOfWeek = currentDate.getDay(); // 0 = Sunday, 6 = Saturday
+      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
       
-      if (day === 3) events.push('Math Quiz');
-      if (day === 11) events.push('Science');
-      if (day === 15) events.push('History', '+1 more');
-      if (day === 22) events.push('English');
-      if (day === 30) events.push('Final Exam');
+      // Get tests for this date (only show on weekdays)
+      const dateString = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const testsForDate = !isWeekend ? getTestsForDate(dateString) : [];
+      const hasEvent = testsForDate.length > 0;
+      
+      const events = testsForDate.map(test => {
+        // Find the notebook by ID to get its title
+        const notebook = notebooks.find(n => n.id === test.subject);
+        return {
+          id: test.id,
+          title: notebook ? notebook.title : test.subject,
+          test: test
+        };
+      });
+      
+      // Add "+N more" if there are more than 2 tests
+      const displayEvents = events.slice(0, 2);
+      if (events.length > 2) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (displayEvents as any).push({
+          id: 'more',
+          title: `+${events.length - 2} more`,
+          test: null
+        });
+      }
       
       days.push({
         day,
         isCurrentMonth: true,
         hasEvent,
-        events,
+        events: displayEvents,
         isToday: day === 24
       });
     }
@@ -145,13 +170,21 @@ export default function CalendarPage() {
               </div>
               <div className="flex flex-col gap-0.5 flex-1">
                 {dayInfo.events && dayInfo.events.map((event, eventIndex) => (
-                  <div 
-                    key={eventIndex} 
-                    className="text-xs bg-neutral-100 rounded px-1 py-0.5 leading-tight text-center whitespace-nowrap overflow-hidden"
+                  <button
+                    key={eventIndex}
+                    onClick={() => {
+                      if (event.test) {
+                        router.push(`/calendar/tests/${event.test.id}`);
+                      }
+                    }}
+                    className={`text-xs bg-neutral-100 rounded px-1 py-0.5 leading-tight text-center whitespace-nowrap overflow-hidden ${
+                      event.test ? 'hover:bg-neutral-200 cursor-pointer' : 'cursor-default'
+                    }`}
                     style={{ fontSize: '10px' }}
+                    disabled={!event.test}
                   >
-                    {event}
-                  </div>
+                    {event.title}
+                  </button>
                 ))}
               </div>
             </div>

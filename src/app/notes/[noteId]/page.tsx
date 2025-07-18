@@ -607,7 +607,7 @@ Remember to review these notes regularly and connect them to broader course them
           
           {/* AI Tools - Separate Buttons */}
           <button 
-            onClick={() => router.push(`/notes/${noteId}/flashcards/setup`)}
+            onClick={() => router.push(`/ai/flashcards/setup?noteId=${noteId}`)}
             className="flex-shrink-0 px-3 py-2 bg-blue-50 border border-blue-200 rounded-lg flex items-center space-x-2 hover:bg-blue-100 transition-colors"
           >
             <i className="fa-solid fa-cards-blank text-blue-600 text-sm"></i>
@@ -623,7 +623,7 @@ Remember to review these notes regularly and connect them to broader course them
           </button>
           
           <button 
-            onClick={() => router.push(`/notes/${noteId}/quiz/setup`)}
+            onClick={() => router.push(`/ai/quiz/setup?noteId=${noteId}`)}
             className="flex-shrink-0 px-3 py-2 bg-purple-50 border border-purple-200 rounded-lg flex items-center space-x-2 hover:bg-purple-100 transition-colors"
           >
             <i className="fa-solid fa-question-circle text-purple-600 text-sm"></i>

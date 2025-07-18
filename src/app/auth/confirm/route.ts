@@ -29,8 +29,8 @@ export async function GET(request: NextRequest) {
         })
         
         if (dbUser) {
-          // Redirect all users to welcome page
-          redirect('/welcome')
+          // Redirect all users to dashboard page
+          redirect('/dashboard')
         }
       }
     }

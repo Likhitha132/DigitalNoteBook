@@ -1,20 +1,27 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/useAuth';
+import { useTests } from '@/lib/useTests';
+import { useNotebooks } from '@/lib/useNotebooks';
+import MiniCalendar from '@/components/MiniCalendar';
 
 export default function AddTestPage() {
   const { user, loading } = useAuth();
+  const { addTest } = useTests();
+  const { notebooks } = useNotebooks();
   const router = useRouter();
   
   const [examType, setExamType] = useState('');
   const [testDate, setTestDate] = useState('');
-  const [subject, setSubject] = useState('');
+  const [selectedNotebook, setSelectedNotebook] = useState<string>('');
   const [chapters, setChapters] = useState<string[]>([]);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const dateInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -22,21 +29,52 @@ export default function AddTestPage() {
     }
   }, [user, loading, router]);
 
+  // Close calendar when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dateInputRef.current && !dateInputRef.current.contains(event.target as Node) && isCalendarOpen) {
+        setIsCalendarOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isCalendarOpen]);
+
   if (loading || !user) return null;
 
-  const isFormValid = examType.trim() !== '' && testDate.trim() !== '' && subject.trim() !== '';
+  const isFormValid = examType.trim() !== '' && testDate.trim() !== '' && selectedNotebook.trim() !== '' && 
+    (examType === 'final' || chapters.length > 0); // Final exams auto-select chapters, others need manual selection
 
   const handleChapterToggle = (chapterValue: string) => {
-    setChapters(prev => 
-      prev.includes(chapterValue) 
-        ? prev.filter(c => c !== chapterValue)
-        : [...prev, chapterValue]
-    );
+    if (examType === 'chapter') {
+      // For single chapter, replace the selection
+      setChapters([chapterValue]);
+    } else {
+      // For multiple chapters, toggle selection
+      setChapters(prev => 
+        prev.includes(chapterValue) 
+          ? prev.filter(c => c !== chapterValue)
+          : [...prev, chapterValue]
+      );
+    }
   };
 
   const handleSubmit = async () => {
     if (!isFormValid) {
-      setErrorMessage('Please fill in all required fields: Type of Exam, Test Date, and Subject');
+      if (examType.trim() === '' || testDate.trim() === '' || selectedNotebook.trim() === '') {
+        setErrorMessage('Please fill in all required fields: Type of Exam, Test Date, and Notebook');
+      } else if (chapters.length === 0 && examType !== 'final') {
+        setErrorMessage('Please select at least one chapter for this exam type');
+      }
+      return;
+    }
+
+    // Check if selected date is a weekend
+    const selectedDate = new Date(testDate);
+    const dayOfWeek = selectedDate.getDay(); // 0 = Sunday, 6 = Saturday
+    if (dayOfWeek === 0 || dayOfWeek === 6) {
+      setErrorMessage('Tests can only be scheduled on weekdays (Monday-Friday). Please select a different date.');
       return;
     }
 
@@ -44,8 +82,13 @@ export default function AddTestPage() {
     setErrorMessage('');
 
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // Add test to context
+      addTest({
+        examType,
+        testDate,
+        subject: selectedNotebook, // Using notebook ID as subject for now
+        chapters
+      });
       
       setSuccessMessage('Test saved successfully!');
       setTimeout(() => {
@@ -59,40 +102,15 @@ export default function AddTestPage() {
   };
 
   const getChapterOptions = () => {
-    const chapterMap: { [key: string]: { value: string; label: string }[] } = {
-      mathematics: [
-        { value: 'algebra', label: 'Chapter 1: Algebra' },
-        { value: 'geometry', label: 'Chapter 2: Geometry' },
-        { value: 'calculus', label: 'Chapter 3: Calculus' },
-        { value: 'statistics', label: 'Chapter 4: Statistics' }
-      ],
-      biology: [
-        { value: 'cells', label: 'Chapter 1: Cell Structure' },
-        { value: 'genetics', label: 'Chapter 2: Genetics' },
-        { value: 'evolution', label: 'Chapter 3: Evolution' },
-        { value: 'ecology', label: 'Chapter 4: Ecology' }
-      ],
-      chemistry: [
-        { value: 'atoms', label: 'Chapter 1: Atomic Structure' },
-        { value: 'bonds', label: 'Chapter 2: Chemical Bonding' },
-        { value: 'reactions', label: 'Chapter 3: Chemical Reactions' },
-        { value: 'organic', label: 'Chapter 4: Organic Chemistry' }
-      ],
-      physics: [
-        { value: 'mechanics', label: 'Chapter 1: Mechanics' },
-        { value: 'thermodynamics', label: 'Chapter 2: Thermodynamics' },
-        { value: 'waves', label: 'Chapter 3: Waves' },
-        { value: 'quantum', label: 'Chapter 4: Quantum Physics' }
-      ],
-      history: [
-        { value: 'ancient', label: 'Chapter 1: Ancient History' },
-        { value: 'medieval', label: 'Chapter 2: Medieval Period' },
-        { value: 'modern', label: 'Chapter 3: Modern History' },
-        { value: 'contemporary', label: 'Chapter 4: Contemporary History' }
-      ]
-    };
-    return chapterMap[subject] || [];
+    const notebook = notebooks.find(n => n.id === selectedNotebook);
+    if (!notebook) return [];
+    
+    return notebook.chapters.map(chapter => ({
+      value: chapter.id,
+      label: chapter.title
+    }));
   };
+
 
   return (
     <div className="w-full max-w-sm mx-auto bg-white min-h-screen">
@@ -121,7 +139,19 @@ export default function AddTestPage() {
           <div className="relative">
             <select 
               value={examType}
-              onChange={(e) => setExamType(e.target.value)}
+              onChange={(e) => {
+                const newExamType = e.target.value;
+                setExamType(newExamType);
+                setChapters([]); // Reset chapters when exam type changes
+                
+                // Auto-select all chapters for Final exam
+                if (newExamType === 'final' && selectedNotebook) {
+                  const notebook = notebooks.find(n => n.id === selectedNotebook);
+                  if (notebook) {
+                    setChapters(notebook.chapters.map(ch => ch.id));
+                  }
+                }
+              }}
               className="w-full p-3 border border-neutral-300 rounded-lg bg-white text-neutral-900 appearance-none"
             >
               <option value="">Select exam type</option>
@@ -139,60 +169,130 @@ export default function AddTestPage() {
           <label className="block text-sm text-neutral-700">Test Date</label>
           <div className="relative">
             <input 
+              ref={dateInputRef}
               type="date" 
               value={testDate}
               onChange={(e) => setTestDate(e.target.value)}
+              onFocus={() => setIsCalendarOpen(true)}
               className="w-full p-3 border border-neutral-300 rounded-lg bg-white text-neutral-900"
+              placeholder="Select a date"
             />
-            <i className="fa-solid fa-calendar absolute right-3 top-1/2 transform -translate-y-1/2 text-neutral-400"></i>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsCalendarOpen(!isCalendarOpen);
+              }}
+              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-neutral-400 hover:text-neutral-600 transition-colors"
+            >
+              <i className="fa-solid fa-calendar"></i>
+            </button>
+            
+            {/* Mini Calendar Popup */}
+            <MiniCalendar
+              selectedDate={testDate}
+              onDateSelect={(date) => {
+                setTestDate(date);
+                setIsCalendarOpen(false);
+              }}
+              isOpen={isCalendarOpen}
+              excludeWeekends={true}
+            />
           </div>
+          <p className="text-xs text-neutral-500 mt-1">Tests can only be scheduled on weekdays (Monday-Friday)</p>
         </div>
 
-        {/* Subject Dropdown */}
+        {/* Notebook Dropdown */}
         <div className="space-y-2">
-          <label className="block text-sm text-neutral-700">Subject</label>
+          <label className="block text-sm text-neutral-700">Notebook</label>
           <div className="relative">
             <select 
-              value={subject}
+              value={selectedNotebook}
               onChange={(e) => {
-                setSubject(e.target.value);
-                setChapters([]); // Reset chapters when subject changes
+                setSelectedNotebook(e.target.value);
+                setChapters([]); // Reset chapters when notebook changes
+                
+                // Auto-select all chapters for Final exam
+                if (examType === 'final') {
+                  const notebook = notebooks.find(n => n.id === e.target.value);
+                  if (notebook) {
+                    setChapters(notebook.chapters.map(ch => ch.id));
+                  }
+                }
               }}
               className="w-full p-3 border border-neutral-300 rounded-lg bg-white text-neutral-900 appearance-none"
             >
-              <option value="">Select subject</option>
-              <option value="mathematics">Mathematics</option>
-              <option value="biology">Biology</option>
-              <option value="chemistry">Chemistry</option>
-              <option value="physics">Physics</option>
-              <option value="history">History</option>
+              <option value="">Select notebook</option>
+              {notebooks.map(notebook => (
+                <option key={notebook.id} value={notebook.id}>
+                  {notebook.title}
+                </option>
+              ))}
             </select>
             <i className="fa-solid fa-chevron-down absolute right-3 top-1/2 transform -translate-y-1/2 text-neutral-400"></i>
           </div>
         </div>
 
         {/* Chapters to Include */}
-        <div className={`space-y-2 ${!subject ? 'opacity-50' : ''}`}>
-          <label className="block text-sm text-neutral-700">Chapters to Include</label>
-          {!subject ? (
-            <div className="text-sm text-neutral-500 italic mb-3">Select a subject first to see available chapters</div>
+        <div className={`space-y-2 ${!selectedNotebook ? 'opacity-50' : ''}`}>
+          <label className="block text-sm text-neutral-700">
+            Chapters to Include
+            {examType === 'chapter' && <span className="text-xs text-neutral-500 ml-1">(select one)</span>}
+            {examType === 'multiple-chapters' && <span className="text-xs text-neutral-500 ml-1">(select multiple)</span>}
+            {examType === 'final' && <span className="text-xs text-neutral-500 ml-1">(all chapters)</span>}
+          </label>
+          {!selectedNotebook ? (
+            <div className="text-sm text-neutral-500 italic mb-3">Select a notebook first to see available chapters</div>
           ) : (
-            <div className="space-y-3 p-3 border border-neutral-200 rounded-lg bg-neutral-50">
-              {getChapterOptions().map((chapter) => (
-                <div key={chapter.value} className="flex items-center space-x-3">
-                  <input 
-                    type="checkbox" 
-                    id={chapter.value}
-                    checked={chapters.includes(chapter.value)}
-                    onChange={() => handleChapterToggle(chapter.value)}
-                    className="w-4 h-4 text-neutral-600 border-neutral-300 rounded"
-                  />
-                  <label htmlFor={chapter.value} className="text-sm text-neutral-700">
-                    {chapter.label}
-                  </label>
+            (() => {
+              const chapterOptions = getChapterOptions();
+              
+              if (chapterOptions.length === 0) {
+                return (
+                  <div className="p-4 border border-neutral-200 rounded-lg bg-neutral-50 text-center">
+                    <p className="text-sm text-neutral-600 mb-3">No chapters yet. Add chapters to this notebook first.</p>
+                    <button
+                      type="button"
+                      onClick={() => router.push(`/notebooks/${selectedNotebook}/chapters/new`)}
+                      className="text-sm bg-neutral-900 text-white px-3 py-1 rounded hover:bg-neutral-800"
+                    >
+                      Add Chapter
+                    </button>
+                  </div>
+                );
+              }
+              
+              return (
+                <div className="space-y-3 p-3 border border-neutral-200 rounded-lg bg-neutral-50">
+                  {chapterOptions.map((chapter) => {
+                    const isDisabled = examType === 'final' || 
+                      (examType === 'chapter' && chapters.length > 0 && !chapters.includes(chapter.value));
+                    
+                    return (
+                      <div key={chapter.value} className="flex items-center space-x-3">
+                        <input 
+                          type={examType === 'chapter' ? 'radio' : 'checkbox'}
+                          name={examType === 'chapter' ? 'singleChapter' : undefined}
+                          id={chapter.value}
+                          checked={chapters.includes(chapter.value)}
+                          onChange={() => handleChapterToggle(chapter.value)}
+                          disabled={isDisabled}
+                          className="w-4 h-4 text-neutral-600 border-neutral-300 rounded"
+                        />
+                        <label 
+                          htmlFor={chapter.value} 
+                          className={`text-sm ${
+                            isDisabled ? 'text-neutral-400' : 'text-neutral-700'
+                          }`}
+                        >
+                          {chapter.label}
+                        </label>
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
+              );
+            })()
           )}
         </div>
       </main>

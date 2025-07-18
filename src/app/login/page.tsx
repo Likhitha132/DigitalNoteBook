@@ -17,7 +17,7 @@ function LoginPageContent() {
   // Redirect if already logged in
   useEffect(() => {
     if (user) {
-      router.push('/welcome');
+      router.push('/dashboard');
     }
   }, [user, router]);
 
@@ -74,7 +74,7 @@ function LoginPageContent() {
       if (res.ok) {
         setMessage('Login successful! Redirecting...');
         await checkSession();
-        router.push('/welcome');
+        router.push('/dashboard');
       } else {
         setMessage(data.error || 'Verification failed');
         setOtp('');

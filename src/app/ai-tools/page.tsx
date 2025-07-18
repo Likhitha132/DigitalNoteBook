@@ -33,6 +33,25 @@ export default function AIToolsPage() {
       <main className="px-4 py-6">
         <div className="space-y-4">
           
+          {/* Demo Quiz Complete Link */}
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+            <h3 className="text-sm text-blue-900 mb-2">Demo Quiz Screens</h3>
+            <div className="flex space-x-2">
+              <button 
+                onClick={() => router.push('/ai/quiz/complete')}
+                className="text-xs bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700"
+              >
+                Quiz Complete
+              </button>
+              <button 
+                onClick={() => router.push('/ai/quiz/review')}
+                className="text-xs bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700"
+              >
+                Quiz Review
+              </button>
+            </div>
+          </div>
+          
           {/* Flashcards Box */}
           <div 
             className="bg-white border border-neutral-200 rounded-lg p-6 shadow-sm active:bg-neutral-50 transition-colors cursor-pointer"

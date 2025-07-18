@@ -31,23 +31,34 @@ export async function POST(request: NextRequest) {
     
     if (!file) {
       return NextResponse.json(
-        { error: 'No file provided' },
+        { error: 'Please select a file to upload' },
         { status: 400 }
       );
     }
     
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
+    // Validate file name
+    if (!file.name || file.name.trim() === '') {
       return NextResponse.json(
-        { error: 'Only image files are allowed' },
+        { error: 'Invalid file name' },
+        { status: 400 }
+      );
+    }
+    
+    // Validate file type (only jpg, jpeg, png)
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+    if (!allowedTypes.includes(file.type.toLowerCase())) {
+      return NextResponse.json(
+        { error: 'Only JPG, JPEG, and PNG image files are allowed' },
         { status: 400 }
       );
     }
     
     // Validate file size (5MB max)
-    if (file.size > 5 * 1024 * 1024) {
+    const maxSize = 5 * 1024 * 1024; // 5MB
+    if (file.size > maxSize) {
+      const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
       return NextResponse.json(
-        { error: 'File size must be less than 5MB' },
+        { error: `File size (${fileSizeMB}MB) exceeds the 5MB limit` },
         { status: 400 }
       );
     }
@@ -103,9 +114,16 @@ export async function POST(request: NextRequest) {
         },
       });
       
+      // Get public URL for the uploaded file
+      const { data: { publicUrl } } = supabase.storage
+        .from('uploads')
+        .getPublicUrl(filePath);
+      
       return NextResponse.json({
         fileId: fileRecord.id,
         fileName: file.name,
+        filePath: filePath,
+        publicUrl: publicUrl,
         message: 'File uploaded successfully',
       });
     } catch (dbError) {

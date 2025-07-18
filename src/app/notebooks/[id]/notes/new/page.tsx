@@ -18,7 +18,7 @@ export default function AddNotePage({ params }: AddNoteProps) {
   
   // Form state
   const [title, setTitle] = useState('');
-  const [photos, setPhotos] = useState<{ fileId: string; fileName: string; extractedText?: string }[]>([]);
+  const [photos, setPhotos] = useState<{ fileId: string; fileName: string; extractedText?: string; previewUrl?: string }[]>([]);
   const [selectedChapter, setSelectedChapter] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -117,11 +117,39 @@ export default function AddNotePage({ params }: AddNoteProps) {
     fileInput.click();
   };
 
+  // Validate file before processing
+  const validateFile = (file: File): string | null => {
+    // Check file type
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+    if (!allowedTypes.includes(file.type.toLowerCase())) {
+      return 'Only JPG, JPEG, and PNG files are allowed';
+    }
+    
+    // Check file size (5MB max)
+    const maxSize = 5 * 1024 * 1024; // 5MB
+    if (file.size > maxSize) {
+      const fileSizeMB = (file.size / (1024 * 1024)).toFixed(2);
+      return `File size (${fileSizeMB}MB) exceeds the 5MB limit`;
+    }
+    
+    return null;
+  };
+
   const processImageFile = async (file: File) => {
+    // Validate file first
+    const validationError = validateFile(file);
+    if (validationError) {
+      setErrorMessage(validationError);
+      return;
+    }
+    
     setIsProcessingImage(true);
     setProcessingImageIndex(photos.length);
     
     try {
+      // Create preview URL for immediate display
+      const previewUrl = URL.createObjectURL(file);
+      
       // Upload the file first
       const formData = new FormData();
       formData.append('file', file);
@@ -133,16 +161,19 @@ export default function AddNotePage({ params }: AddNoteProps) {
       
       if (!uploadResponse.ok) {
         const errorData = await uploadResponse.json();
-        throw new Error(errorData.details || errorData.error || 'Failed to upload image');
+        // Clean up preview URL on error
+        URL.revokeObjectURL(previewUrl);
+        throw new Error(errorData.error || 'Failed to upload image');
       }
       
       const uploadData = await uploadResponse.json();
       
-      // Add photo to state immediately with placeholder
+      // Add photo to state immediately with preview
       const newPhoto = { 
         fileId: uploadData.fileId, 
         fileName: uploadData.fileName,
-        extractedText: undefined 
+        extractedText: undefined,
+        previewUrl: previewUrl
       };
       
       setPhotos(prev => [...prev, newPhoto]);
@@ -169,7 +200,13 @@ export default function AddNotePage({ params }: AddNoteProps) {
       
     } catch (error) {
       console.error('Error processing image:', error);
-      setErrorMessage('Failed to process image. Please try again.');
+      const errorMessage = error instanceof Error ? error.message : 'Failed to process image. Please try again.';
+      setErrorMessage(errorMessage);
+      
+      // Clear error message after 5 seconds
+      setTimeout(() => {
+        setErrorMessage('');
+      }, 5000);
     } finally {
       setIsProcessingImage(false);
       setProcessingImageIndex(null);
@@ -177,8 +214,26 @@ export default function AddNotePage({ params }: AddNoteProps) {
   };
 
   const handleRemovePhoto = (index: number) => {
-    setPhotos(prev => prev.filter((_, i) => i !== index));
+    setPhotos(prev => {
+      const updatedPhotos = prev.filter((_, i) => i !== index);
+      // Clean up preview URL when removing photo
+      if (prev[index]?.previewUrl) {
+        URL.revokeObjectURL(prev[index].previewUrl!);
+      }
+      return updatedPhotos;
+    });
   };
+  
+  // Cleanup preview URLs on unmount
+  useEffect(() => {
+    return () => {
+      photos.forEach(photo => {
+        if (photo.previewUrl) {
+          URL.revokeObjectURL(photo.previewUrl);
+        }
+      });
+    };
+  }, []);
 
   if (loading || !user) return null;
 
@@ -235,7 +290,7 @@ export default function AddNotePage({ params }: AddNoteProps) {
               <div className="flex flex-col items-center">
                 <i className="fa-solid fa-camera text-neutral-400 text-2xl mb-2"></i>
                 <span className="text-neutral-600">Add Photos</span>
-                <span className="text-neutral-500 text-sm mt-1">Tap to open camera or upload</span>
+                <span className="text-neutral-500 text-sm mt-1">JPG, JPEG, or PNG (max 5MB)</span>
               </div>
             </button>
 

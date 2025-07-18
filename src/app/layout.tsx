@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/lib/useAuth";
 import { NotebooksProvider } from "@/lib/useNotebooks";
+import { TestsProvider } from "@/lib/useTests";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -37,7 +38,9 @@ export default function RootLayout({
       >
         <AuthProvider>
           <NotebooksProvider>
-            {children}
+            <TestsProvider>
+              {children}
+            </TestsProvider>
           </NotebooksProvider>
         </AuthProvider>
       </body>
