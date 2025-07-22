@@ -44,8 +44,8 @@ export default function NewNotebookPage() {
     setIsSubmitting(true);
     
     try {
-      // Add notebook to context
-      addNotebook({
+      // Add notebook to context (now async)
+      await addNotebook({
         title: title.trim(),
         dateStarted,
         chapterName: chapterName.trim() || undefined,
@@ -58,7 +58,8 @@ export default function NewNotebookPage() {
         router.push('/dashboard');
       }, 1500);
       
-    } catch {
+    } catch (error) {
+      console.error('Error creating notebook:', error);
       setErrorMessage('Failed to create notebook. Please try again.');
     } finally {
       setIsSubmitting(false);

@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 interface AnnotationAction {
   type: 'highlight' | 'erase';
@@ -17,6 +17,12 @@ interface Note {
   chapterId: string;
   annotations?: string; // Stored HTML with highlights
   actionHistory?: AnnotationAction[]; // History for undo functionality
+  photos?: Array<{ // Array of uploaded photos
+    fileId: string;
+    fileName: string;
+    publicUrl: string;
+    extractedText?: string;
+  }>;
 }
 
 interface Chapter {
@@ -37,7 +43,8 @@ export interface Notebook {
 
 interface NotebooksContextType {
   notebooks: Notebook[];
-  addNotebook: (notebook: Omit<Notebook, 'id' | 'chapters'>) => void;
+  addNotebook: (notebook: Omit<Notebook, 'id' | 'chapters'>) => Promise<void>;
+  loadNotebooks: () => Promise<void>;
   updateNotebook: (id: string, updates: Partial<Notebook>) => void;
   deleteNotebook: (id: string) => void;
   getNotebook: (id: string) => Notebook | undefined;
@@ -51,7 +58,8 @@ interface NotebooksContextType {
 
 const NotebooksContext = createContext<NotebooksContextType>({
   notebooks: [],
-  addNotebook: () => {},
+  addNotebook: async () => {},
+  loadNotebooks: async () => {},
   updateNotebook: () => {},
   deleteNotebook: () => {},
   getNotebook: () => undefined,
@@ -179,17 +187,94 @@ const initialNotebooks: Notebook[] = [
 ];
 
 export function NotebooksProvider({ children }: { children: ReactNode }) {
-  const [notebooks, setNotebooks] = useState<Notebook[]>(initialNotebooks);
+  const [notebooks, setNotebooks] = useState<Notebook[]>([]);
+  const [isLoaded, setIsLoaded] = useState(false);
 
-  const addNotebook = (notebookData: Omit<Notebook, 'id' | 'chapters'>) => {
-    const newNotebook: Notebook = {
-      ...notebookData,
-      id: Date.now().toString(), // Simple ID generation
-      chapters: [],
-    };
+  // Load notebooks from API
+  const loadNotebooks = async () => {
+    if (isLoaded) return; // Prevent multiple loads
     
-    // Add to the beginning of the list so it appears at the top
-    setNotebooks(prev => [newNotebook, ...prev]);
+    try {
+      console.log("DEBUG: Loading notebooks from API...");
+      const response = await fetch('/api/notebooks', {
+        method: 'GET',
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        if (result.success && result.data) {
+          // Transform API data to match our Notebook interface
+          const transformedNotebooks: Notebook[] = result.data.map((apiNotebook: any) => ({
+            id: apiNotebook.id,
+            title: apiNotebook.title,
+            dateStarted: apiNotebook.dateStarted,
+            chapters: [], // Will be loaded separately when needed
+          }));
+          
+          console.log("DEBUG: Loaded notebooks:", transformedNotebooks);
+          setNotebooks([...initialNotebooks, ...transformedNotebooks]); // Include sample data + real data
+          setIsLoaded(true);
+        }
+      } else {
+        console.warn("DEBUG: Failed to load notebooks, using sample data only");
+        setNotebooks(initialNotebooks);
+        setIsLoaded(true);
+      }
+    } catch (error) {
+      console.error("DEBUG: Error loading notebooks:", error);
+      setNotebooks(initialNotebooks); // Fallback to sample data
+      setIsLoaded(true);
+    }
+  };
+
+  const addNotebook = async (notebookData: Omit<Notebook, 'id' | 'chapters'>) => {
+    console.log("DEBUG: useNotebooks.addNotebook called with:", notebookData);
+    
+    try {
+      // Make API call to create notebook in database
+      const response = await fetch('/api/notebooks', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          title: notebookData.title,
+        }),
+      });
+
+      console.log("DEBUG: API response status:", response.status);
+      const responseData = await response.json();
+      console.log("DEBUG: API response data:", responseData);
+
+      if (!response.ok) {
+        throw new Error(responseData.error || 'Failed to create notebook');
+      }
+
+      // Create notebook object matching our local format
+      const newNotebook: Notebook = {
+        id: responseData.data.id,
+        title: responseData.data.title,
+        dateStarted: responseData.data.dateStarted || notebookData.dateStarted,
+        chapterName: notebookData.chapterName,
+        chapters: [],
+      };
+      
+      console.log("DEBUG: Adding notebook to local state:", newNotebook);
+      
+      // Add to the beginning of the list so it appears at the top
+      setNotebooks(prev => [newNotebook, ...prev]);
+      
+      // If chapterName was provided, create the initial chapter
+      if (notebookData.chapterName) {
+        console.log("DEBUG: Creating initial chapter:", notebookData.chapterName);
+        // We'll add chapter creation here later if needed
+      }
+      
+    } catch (error) {
+      console.error("DEBUG: Error creating notebook:", error);
+      throw error; // Re-throw so the UI can handle it
+    }
   };
 
   const updateNotebook = (id: string, updates: Partial<Notebook>) => {
@@ -337,8 +422,13 @@ export function NotebooksProvider({ children }: { children: ReactNode }) {
     return mostRecentDate;
   };
 
+  // Load notebooks on provider mount
+  useEffect(() => {
+    loadNotebooks();
+  }, []);
+
   return (
-    <NotebooksContext.Provider value={{ notebooks, addNotebook, updateNotebook, deleteNotebook, getNotebook, getNote, addChapter, addNote, updateNoteAnnotations, getNoteCount, getLastUpdated }}>
+    <NotebooksContext.Provider value={{ notebooks, addNotebook, loadNotebooks, updateNotebook, deleteNotebook, getNotebook, getNote, addChapter, addNote, updateNoteAnnotations, getNoteCount, getLastUpdated }}>
       {children}
     </NotebooksContext.Provider>
   );

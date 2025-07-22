@@ -3,7 +3,8 @@ import { createServerSupabaseClient } from '@/lib/supabase';
 import { prisma } from '@/lib/prisma';
 
 export interface AuthUser {
-  id: string;
+  id: string; // Database user ID
+  supabaseId: string; // Supabase user ID (for RLS policies)
   email: string;
   name: string | null;
   role: string;
@@ -21,7 +22,10 @@ export async function getAuthUser(_request: NextRequest): Promise<AuthUser | nul
     // Get the Supabase session
     const { data: { user } } = await supabase.auth.getUser();
     
+    console.log('Supabase user:', user ? { id: user.id, email: user.email } : null);
+    
     if (!user) {
+      console.log('No Supabase user found');
       return null;
     }
     
@@ -36,13 +40,26 @@ export async function getAuthUser(_request: NextRequest): Promise<AuthUser | nul
       }
     });
     
+    console.log('Database user:', dbUser);
+    
     // If user doesn't exist in our DB, they're not authorized
     if (!dbUser) {
+      console.log('User not found in database');
       return null;
     }
     
-    return dbUser;
-  } catch {
+    const authUser: AuthUser = {
+      id: dbUser.id,
+      supabaseId: user.id, // This is the Supabase user ID needed for RLS
+      email: dbUser.email,
+      name: dbUser.name,
+      role: dbUser.role,
+    };
+    
+    console.log('Authenticated user:', authUser);
+    return authUser;
+  } catch (error) {
+    console.error('Auth error:', error);
     return null;
   }
 }

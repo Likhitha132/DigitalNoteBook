@@ -18,7 +18,7 @@ export default function AddNotePage({ params }: AddNoteProps) {
   
   // Form state
   const [title, setTitle] = useState('');
-  const [photos, setPhotos] = useState<{ fileId: string; fileName: string; extractedText?: string; previewUrl?: string }[]>([]);
+  const [photos, setPhotos] = useState<{ fileId: string; fileName: string; extractedText?: string; previewUrl?: string; publicUrl?: string }[]>([]);
   const [selectedChapter, setSelectedChapter] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -76,10 +76,16 @@ export default function AddNotePage({ params }: AddNoteProps) {
         ? allExtractedText.substring(0, 200) + (allExtractedText.length > 200 ? '...' : '')
         : `Photo note: ${title.trim()}`;
       
-      // Add note to notebook
+      // Add note to notebook with photo data
       addNote(notebookId, selectedChapter || null, {
         title: title.trim(),
         preview,
+        photos: photos.map(photo => ({
+          fileId: photo.fileId,
+          fileName: photo.fileName,
+          publicUrl: photo.publicUrl || '',
+          extractedText: photo.extractedText,
+        })),
       });
       
       setSuccessMessage('Note created successfully!');
@@ -172,6 +178,7 @@ export default function AddNotePage({ params }: AddNoteProps) {
       const newPhoto = { 
         fileId: uploadData.fileId, 
         fileName: uploadData.fileName,
+        publicUrl: uploadData.publicUrl, // Include the public URL for later display
         extractedText: undefined,
         previewUrl: previewUrl
       };

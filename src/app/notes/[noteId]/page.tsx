@@ -654,10 +654,33 @@ Remember to review these notes regularly and connect them to broader course them
             >
               {note ? (
                 <div className="prose max-w-none">
-                  <div 
-                    className="whitespace-pre-line text-neutral-800 leading-relaxed"
-                    dangerouslySetInnerHTML={{ __html: currentContent }}
-                  />
+                  {/* Show uploaded photos if they exist */}
+                  {note.photos && note.photos.length > 0 ? (
+                    <div className="space-y-6">
+                      <h1 className="text-2xl font-bold text-neutral-900 mb-4">{note.title}</h1>
+                      {note.photos.map((photo, index) => (
+                        <div key={photo.fileId} className="border border-neutral-200 rounded-lg overflow-hidden">
+                          <img 
+                            src={photo.publicUrl} 
+                            alt={photo.fileName}
+                            className="w-full h-auto"
+                          />
+                          {photo.extractedText && (
+                            <div className="p-4 bg-neutral-50 border-t border-neutral-200">
+                              <h3 className="text-sm font-semibold text-neutral-700 mb-2">Extracted Text:</h3>
+                              <p className="text-sm text-neutral-600 whitespace-pre-line">{photo.extractedText}</p>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    /* Fallback to generated content or annotations */
+                    <div 
+                      className="whitespace-pre-line text-neutral-800 leading-relaxed"
+                      dangerouslySetInnerHTML={{ __html: currentContent }}
+                    />
+                  )}
                 </div>
               ) : (
                 <div className="flex items-center justify-center h-full">
