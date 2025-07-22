@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { OpenAI } from 'openai';
 import { prisma } from '@/lib/prisma';
-import { createServerSupabaseClient } from '@/lib/supabase';
+import { createAdminSupabaseClient } from '@/lib/supabase';
 import { requireAuth } from '@/lib/auth';
 
 /**
@@ -17,23 +17,29 @@ import { requireAuth } from '@/lib/auth';
  */
 export async function POST(request: NextRequest) {
   try {
+    console.log("=== DEBUG: POST /api/ai/image START ===");
+    
     // Require authentication
     const user = await requireAuth(request);
+    console.log("DEBUG: User authenticated:", { id: user.id, email: user.email });
     
     // Check if API key is available
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {
+      console.error("DEBUG: OpenAI API key is missing");
       return NextResponse.json(
         { error: 'OpenAI API key is missing' },
         { status: 500 }
       );
     }
+    console.log("DEBUG: OpenAI API key found");
 
     // Initialize OpenAI client
     const openai = new OpenAI({ apiKey });
     
     // Parse request body
     const { fileId } = await request.json();
+    console.log("DEBUG: Request body:", { fileId });
 
     // Validate input
     if (!fileId) {
@@ -45,14 +51,17 @@ export async function POST(request: NextRequest) {
 
     // Get file metadata from database
     // Ensure user owns the file
+    console.log("DEBUG: Looking for file with ID:", fileId, "and userId:", user.id);
     const file = await prisma.file.findFirst({
       where: { 
         id: parseInt(fileId),
         userId: user.id  // Only allow access to user's own files
       }
     });
+    console.log("DEBUG: File found:", file);
 
     if (!file) {
+      console.error("DEBUG: File not found or access denied");
       return NextResponse.json(
         { error: 'File not found or access denied' },
         { status: 404 }
@@ -60,20 +69,37 @@ export async function POST(request: NextRequest) {
     }
 
     // Get signed URL for the file
-    const supabase = await createServerSupabaseClient();
+    // Use admin client to match the upload endpoint
+    const supabase = createAdminSupabaseClient();
+    console.log("DEBUG: Using admin client for signed URL generation");
     
     // Generate a signed URL (try inside‑bucket path first, then fallback)
     const attemptSigned = async (path: string) =>
       supabase.storage.from('uploads').createSignedUrl(path, 300);
 
-    const cleanPath = file.path.replace(/^uploads\//, '');
-    let { data: signed, error: signErr } = await attemptSigned(cleanPath);
-
-    if (signErr?.message?.includes('Object not found')) {
-      ({ data: signed, error: signErr } = await attemptSigned(file.path));
+    // Try multiple path variations to handle Supabase's inconsistent path handling
+    const pathVariations = [
+      file.path.replace(/^uploads\//, ''), // Remove bucket prefix
+      file.path, // Original path
+      `${user.supabaseId}/${file.path.split('/').pop()}` // Just user ID and filename
+    ];
+    
+    let signed = null;
+    let signErr = null;
+    
+    for (const pathVariant of pathVariations) {
+      console.log("DEBUG: Attempting signed URL with path:", pathVariant);
+      ({ data: signed, error: signErr } = await attemptSigned(pathVariant));
+      console.log("DEBUG: Attempt result:", { signed: !!signed, error: signErr?.message });
+      
+      if (signed?.signedUrl) {
+        console.log("DEBUG: Success with path variant:", pathVariant);
+        break;
+      }
     }
 
     if (!signed?.signedUrl) {
+      console.error("DEBUG: Failed to generate signed URL");
       return NextResponse.json(
         { error: 'Failed to generate signed URL' },
         { status: 500 }
@@ -81,6 +107,7 @@ export async function POST(request: NextRequest) {
     }
     
     const finalImageUrl = signed.signedUrl;
+    console.log("DEBUG: Got signed URL:", finalImageUrl.substring(0, 100) + "...");
     
     // Create messages for OpenAI Chat Completions API
     const messages = [
@@ -106,27 +133,38 @@ export async function POST(request: NextRequest) {
     ];
     
     // Call OpenAI Chat Completions API
-    const response = await openai.chat.completions.create({
-      model: 'gpt-4.1-mini',
-      messages: messages,
-      temperature: 0.7,
-    });
-    
-    const processedText = response.choices[0]?.message?.content ?? '';
+    console.log("DEBUG: Calling OpenAI with model gpt-4.1-mini");
+    try {
+      const response = await openai.chat.completions.create({
+        model: 'gpt-4.1-mini',
+        messages: messages,
+        temperature: 0.7,
+      });
+      console.log("DEBUG: OpenAI response received");
+      
+      const processedText = response.choices[0]?.message?.content ?? '';
+      console.log("DEBUG: Processed text length:", processedText.length);
 
-
-    return NextResponse.json({
-      processedText,
-      fileName: file.filename,
-      fileSize: file.size
-    });
+      console.log("=== DEBUG: POST /api/ai/image SUCCESS ===");
+      return NextResponse.json({
+        processedText,
+        fileName: file.filename,
+        fileSize: file.size
+      });
+    } catch (openaiError) {
+      console.error("DEBUG: OpenAI API error:", openaiError);
+      throw openaiError;
+    }
 
   } catch (error) {
+    console.log("=== DEBUG: POST /api/ai/image ERROR ===");
+    console.error("DEBUG: Error details:", error);
+    
     if (error instanceof Response) {
       return error;
     }
     return NextResponse.json(
-      { error: 'Failed to process image' },
+      { error: 'Failed to process image', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     );
   }
